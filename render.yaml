@@ -2,5 +2,5 @@ services:
   - type: web
     name: signal-science-bowl
     runtime: docker
-    plan: starter
+    plan: free
     healthCheckPath: /
