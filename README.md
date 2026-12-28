@@ -1,6 +1,6 @@
 # Signal — Science Bowl Practice
 
-A small Science Bowl practice site with joinable LAN rooms, team lobbies, a first-buzz lockout, moderator-paced word-by-word question reading, answer reveal, and scoring. The question bank uses the starter questions plus 5,225 toss-ups with extracted paired bonuses and 5,289 released bonus questions from 258 official U.S. Department of Energy High School sample packet PDFs. Toss-up and bonus pairs are matched by packet and question number. Exact and near-identical repeats of the starter questions and repeated packet questions are removed. The PDFs are stored in `packets/high-school/`, with a source manifest at `packets/high-school/manifest.json`. DOE notes that some answers may change over time.
+A small Science Bowl practice site with joinable LAN rooms, team lobbies, a first-buzz lockout, moderator-paced word-by-word question reading, answer reveal, and scoring. The question bank uses the starter questions plus 5,225 toss-ups with extracted paired bonuses and 5,289 released bonus questions from 258 official U.S. Department of Energy High School sample packet PDFs. Toss-up and bonus pairs are matched by packet and question number. Repeats of questions are removed. The PDFs are stored in `packets/high-school/`, with a source manifest at `packets/high-school/manifest.json`. DOE notes that some answers may change over time.
 
 ## Answering and scoring
 
