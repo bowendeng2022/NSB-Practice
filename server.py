@@ -4,6 +4,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse
 import json
+import unicodedata
 import os
 import socket
 import time
@@ -253,7 +254,7 @@ class Handler(SimpleHTTPRequestHandler):
                     else:
                         submitted = str(payload.get("answer", ""))[:120]
                         submitted_display = submitted
-                        normalize = lambda value: "".join(ch.lower() for ch in str(value) if ch.isalnum())
+                        normalize = lambda value: "".join(ch.lower() for ch in unicodedata.normalize("NFKD", str(value)) if ch.isalnum())
                         correct_choice = choices[correct_index] if isinstance(correct_index, int) and 0 <= correct_index < len(choices) else ""
                         submitted_normalized = normalize(submitted)
                         correct_letter = "WXYZ"[correct_index].lower() if isinstance(correct_index, int) and 0 <= correct_index < 4 else ""
@@ -261,7 +262,7 @@ class Handler(SimpleHTTPRequestHandler):
                 else:
                     submitted = payload.get("answer", "")
                     submitted_display = str(submitted)[:120]
-                    normalize = lambda value: "".join(ch.lower() for ch in str(value) if ch.isalnum())
+                    normalize = lambda value: "".join(ch.lower() for ch in unicodedata.normalize("NFKD", str(value)) if ch.isalnum())
                     correct = bool(normalize(submitted)) and normalize(submitted) == normalize(key.get("answer", ""))
                 room["reading"] = False
                 room["answerDeadline"] = None
