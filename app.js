@@ -1,15 +1,4 @@
-const starterQuestions = [
-  {subject:'Physics', type:'Multiple choice', q:'A famous principle of fluid mechanics, traditionally used to explain lift on an airplane wing, is named after which scientist?', choices:['Bernoulli','Pascal','Rayleigh','Reynolds'], answer:'Bernoulli'},
-  {subject:'Math', type:'Short answer', q:'A geometric sequence has third term 1 and fourth term −3. What is its first term?', answer:'1/9'},
-  {subject:'Biology', type:'Multiple choice', q:'Steroids can be classified as which type of biomacromolecule?', choices:['Carbohydrate','Protein','Lipid','Nucleic acid'], answer:'Lipid'},
-  {subject:'Energy', type:'Multiple choice', q:'What gas is produced by bacterial decay in landfills?', choices:['Neon','Oxygen','Carbon monoxide','Methane'], answer:'Methane'},
-  {subject:'Earth & Space', type:'Multiple choice', q:'What type of lava can be expected to erupt from a shield volcano such as Kīlauea?', choices:['Andesite','Basalt','Dacite','Rhyolite'], answer:'Basalt'},
-  {subject:'Physics', type:'Short answer', q:'What is the adjective for a process that occurs at constant pressure?', answer:'Isobaric'},
-  {subject:'Math', type:'Multiple choice', q:'Which of the following numbers leaves a remainder of 1 when divided by 7?', choices:['62','82','99','103'], answer:'99'},
-  {subject:'Earth & Space', type:'Short answer', q:'What is the name for a large depression formed when a volcano’s vent collapses into a drained magma chamber?', answer:'Caldera'}
-];
-starterQuestions.forEach((q,i)=>Object.assign(q,{phase:'tossup',packetId:'packets/high-school/set-11/HS_1.pdf',packetNumber:i+1}));
-const questions = [...starterQuestions, ...(window.SCIENCE_BOWL_QUESTIONS || [])];
+const questions = window.SCIENCE_BOWL_QUESTIONS || [];
 const bonusQuestions = window.SCIENCE_BOWL_BONUSES || [];
 const bonusPairIndex = new Map(bonusQuestions.map((q,i)=>[`${q.packetId}#${q.packetNumber}`,i]));
 const pairedQuestionIndices = questions.map((q,i)=>pairedBonusIndex(q)!==undefined?i:-1).filter(i=>i>=0);
