@@ -19,6 +19,11 @@ ROOM_LOCK = Lock()
 def bump_revision(room):
     room["revision"] = int(room.get("revision", 0)) + 1
 
+MAX_TEAMS = 8
+
+def valid_team(room, team):
+    return isinstance(team, int) and 0 <= team < len(room.get("teams", []))
+
 def expire_room_timers(room, now=None):
     now = time.time() if now is None else now
     changed = False
@@ -33,13 +38,13 @@ def expire_room_timers(room, now=None):
         room["buzzLocked"] = True
         changed = True
     answer_deadline = room.get("answerDeadline")
-    answer_active = bool(room.get("buzzedBy")) if not is_bonus else room.get("bonusTeam") in (0, 1)
+    answer_active = bool(room.get("buzzedBy")) if not is_bonus else valid_team(room, room.get("bonusTeam"))
     if answer_deadline and answer_active and now >= answer_deadline:
         team = room.get("bonusTeam") if is_bonus else room.get("buzzedTeam")
         q_index = room.get("qIndex", 0)
         player_id = room.get("buzzedBy") if not is_bonus else None
         player_name = room.get("buzzedPlayer") if not is_bonus else room.get("teams", [{}])[team].get("name", "Bonus team")
-        if team in (0, 1):
+        if valid_team(room, team):
             if not is_bonus and team not in room.setdefault("lockedTeams", []):
                 room["lockedTeams"].append(team)
             room["lastResult"] = {
@@ -164,8 +169,11 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json({"error": "Invalid team"}, 400)
                 player_id = str(payload.get("playerId", ""))
                 name = str(payload.get("name", "Player"))[:20] or "Player"
-                if team not in (0, 1) or not player_id:
+                if not valid_team(room, team) or not player_id:
                     return self.send_json({"error": "Choose a valid team"}, 400)
+                current = next((i for i, t in enumerate(room["teams"]) if any(p.get("id") == player_id for p in t["players"])), None)
+                if current is not None and current != team and room.get("stage") != "lobby":
+                    return self.send_json({"error": "You can only switch teams in the lobby"}, 409)
                 for current_team in room["teams"]:
                     current_team["players"] = [p for p in current_team["players"] if p.get("id") != player_id]
                 room["teams"][team]["players"].append({"id": player_id, "name": name})
@@ -185,7 +193,7 @@ class Handler(SimpleHTTPRequestHandler):
                 player_team = next((i for i, t in enumerate(room["teams"]) if any(p.get("id") == player_id for p in t["players"])), None)
                 if player_team is not None:
                     team = player_team
-                elif team in (0, 1) and player_id:
+                elif valid_team(room, team) and player_id:
                     # A valid joined client may reconnect after a roster update; restore its room entry.
                     room["teams"][team]["players"].append({"id": player_id, "name": str(payload.get("playerName", "Player"))[:20]})
                     player_team = team
@@ -229,7 +237,7 @@ class Handler(SimpleHTTPRequestHandler):
                         return self.send_json({"error": "Choose a valid team"}, 400)
                     player_id = payload.get("playerId")
                     bonus_team = room.get("bonusTeam")
-                    is_member = team in (0, 1) and any(p.get("id") == player_id for p in room["teams"][team]["players"])
+                    is_member = valid_team(room, team) and any(p.get("id") == player_id for p in room["teams"][team]["players"])
                     if team != bonus_team or not is_member or not room.get("answerDeadline"):
                         return self.send_json({"error": "The bonus team does not have an active answer window", "room": room}, 409)
                     keys = BONUS_KEYS.get(code, [])
@@ -333,7 +341,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json({"error": "Invalid score"}, 400)
             with ROOM_LOCK:
                 room = ROOMS.get(code)
-                if not room or team not in (0, 1):
+                if not room or not valid_team(room, team):
                     return self.send_json({"error": "Room not found"}, 404)
                 if payload.get("hostId") != room.get("hostId"):
                     return self.send_json({"error": "Only the host can adjust scores"}, 403)
@@ -345,6 +353,32 @@ class Handler(SimpleHTTPRequestHandler):
                     room["buzzedPlayer"] = None
                     room["answerDeadline"] = None
                     room["answerSeconds"] = None
+                bump_revision(room)
+                return self.send_json({"ok": True, "room": room})
+        if action == "add-team":
+            with ROOM_LOCK:
+                room = ROOMS.get(code)
+                if not room:
+                    return self.send_json({"error": "Room not found"}, 404)
+                if payload.get("hostId") != room.get("hostId"):
+                    return self.send_json({"error": "Only the host can add teams"}, 403)
+                if room.get("stage") != "lobby" or len(room["teams"]) >= MAX_TEAMS:
+                    return self.send_json({"error": f"Teams can be added in the lobby, up to {MAX_TEAMS}", "room": room}, 409)
+                name = str(payload.get("name", "")).strip()[:24] or f"Team {len(room['teams']) + 1}"
+                room["teams"].append({"name": name, "score": 0, "players": []})
+                bump_revision(room)
+                return self.send_json({"ok": True, "room": room})
+        if action == "remove-team":
+            with ROOM_LOCK:
+                room = ROOMS.get(code)
+                if not room:
+                    return self.send_json({"error": "Room not found"}, 404)
+                if payload.get("hostId") != room.get("hostId"):
+                    return self.send_json({"error": "Only the host can remove teams"}, 403)
+                team = payload.get("team")
+                if room.get("stage") != "lobby" or len(room["teams"]) <= 2 or not valid_team(room, team) or room["teams"][team]["players"]:
+                    return self.send_json({"error": "Only an empty team can be removed, and two teams must remain", "room": room}, 409)
+                room["teams"].pop(team)
                 bump_revision(room)
                 return self.send_json({"ok": True, "room": room})
         if action in ("finish", "summary-override", "summary-score", "new-game"):
@@ -361,7 +395,7 @@ class Handler(SimpleHTTPRequestHandler):
                     room.update(stage="summary", reading=False, buzzDeadline=None, answerDeadline=None, answerSeconds=None, buzzedTeam=None, buzzedBy=None, buzzedPlayer=None)
                 elif action == "summary-score":
                     team, points = payload.get("team"), payload.get("points")
-                    if team not in (0, 1) or not isinstance(points, int):
+                    if not valid_team(room, team) or not isinstance(points, int):
                         return self.send_json({"error": "Invalid score"}, 400)
                     room["teams"][team]["score"] = max(0, room["teams"][team]["score"] + points)
                 elif action == "summary-override":
@@ -380,8 +414,9 @@ class Handler(SimpleHTTPRequestHandler):
                 else:
                     order = payload.get("questionOrder")
                     names = payload.get("teamNames")
-                    if not isinstance(order, list) or not order or not isinstance(names, list) or len(names) != 2:
+                    if not isinstance(order, list) or not order or not isinstance(names, list) or not max(2, len(room["teams"])) <= len(names) <= MAX_TEAMS:
                         return self.send_json({"error": "Invalid settings"}, 400)
+                    room["teams"] += [{"name": f"Team {i + 1}", "score": 0, "players": []} for i in range(len(room["teams"]), len(names))]
                     for index, team in enumerate(room["teams"]):
                         team["score"] = 0
                         team["name"] = str(names[index])[:24] or team["name"]
@@ -411,10 +446,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json({"ok": True, "stale": True})
                 # Roster and scores are changed only by their atomic API actions. Never let a stale
                 # lobby/game snapshot erase players who joined moments before a state transition.
-                if len(room.get("teams", [])) == len(previous.get("teams", [])):
-                    for index, prior_team in enumerate(previous["teams"]):
-                        room["teams"][index]["players"] = prior_team.get("players", [])
-                        room["teams"][index]["score"] = prior_team.get("score", 0)
+                room["teams"] = previous.get("teams", room.get("teams"))
                 same_round = previous.get("stage") == "game" and room.get("stage") == "game" and previous.get("qIndex") == room.get("qIndex")
                 same_phase = same_round and previous.get("questionPhase", "tossup") == room.get("questionPhase", "tossup")
                 if same_phase:
