@@ -11,3 +11,4 @@
 .timer-chip{display:inline-flex;align-items:center;border:1px solid #5c4d82;border-radius:999px;padding:6px 10px;background:#211d37;color:#e1d7ff;font:10px var(--mono);white-space:nowrap}
 
 .summary-card{border:1px solid var(--line);border-radius:11px;background:#141a2b;padding:18px;margin-top:14px;font-size:13px;line-height:1.55}.summary-part+.summary-part{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}.summary-choices,.summary-none{color:#9299af}.summary-key{color:#a8f0d1}.summary-part .answer-result{margin-top:8px}
+.about-btn{display:inline-flex;align-items:center;text-decoration:none}.about-btn:hover{border-color:var(--purple);color:var(--text)}
