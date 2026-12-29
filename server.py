@@ -24,7 +24,12 @@ def expire_room_timers(room, now=None):
     changed = False
     is_bonus = room.get("questionPhase") == "bonus"
     buzz_deadline = room.get("buzzDeadline")
-    if not is_bonus and room.get("readComplete") and buzz_deadline and now >= buzz_deadline and not room.get("buzzLocked"):
+    floor_open = not is_bonus and room.get("stage") == "game" and room.get("readComplete") and room.get("buzzedTeam") is None
+    # The floor was given up after a buzz, so the other team gets a fresh window.
+    if floor_open and buzz_deadline is None and not room.get("buzzLocked"):
+        room["buzzDeadline"] = now + 5
+        changed = True
+    if floor_open and buzz_deadline and now >= buzz_deadline and not room.get("buzzLocked"):
         room["buzzLocked"] = True
         changed = True
     answer_deadline = room.get("answerDeadline")
@@ -189,6 +194,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if claimed:
                     room["buzzedTeam"] = team
                     room["buzzedBy"] = player_id
+                    room["buzzDeadline"] = None  # stop the buzz window
                     player = next(p for p in room["teams"][team]["players"] if p.get("id") == player_id)
                     room["buzzedPlayer"] = player.get("name", payload.get("playerName", "Player"))
                     room["reading"] = False
