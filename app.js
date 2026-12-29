@@ -2,7 +2,7 @@ const questions = window.SCIENCE_BOWL_QUESTIONS || [];
 const bonusQuestions = window.SCIENCE_BOWL_BONUSES || [];
 const bonusPairIndex = new Map(bonusQuestions.map((q,i)=>[`${q.packetId}#${q.packetNumber}`,i]));
 const pairedQuestionIndices = questions.map((q,i)=>pairedBonusIndex(q)!==undefined?i:-1).filter(i=>i>=0);
-const subjects = ['Biology','Chemistry','Earth & Space','Energy','Math','Physics'];
+const subjects = ['Biology','Chemistry','Earth & Space','Energy','General','Math','Physics'];
 function shuffledQuestionOrder(limit=pairedQuestionIndices.length){const order=[...pairedQuestionIndices];for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}return order.slice(0,Math.max(1,Math.min(order.length,limit)))}
 function currentQuestion(){if(room?.questionPhase==='bonus')return bonusQuestions[room.bonusQuestionIndex]||questions[room?.questionOrder?.[room.qIndex]||0];const index=room?.questionOrder?.[room.qIndex];return questions[Number.isInteger(index)?index:(room?.qIndex||0)%questions.length]}
 function pairedBonusIndex(q){return bonusPairIndex.get(`${q.packetId}#${q.packetNumber}`)}
