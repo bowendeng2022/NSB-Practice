@@ -49,6 +49,7 @@ def expire_room_timers(room, now=None):
                 "submittedDisplay": "No answer — time expired", "correct": False,
                 "timedOut": True,
             }
+            room.setdefault("log", []).append(room["lastResult"])
         if not is_bonus:
             room["buzzedTeam"] = None
             room["buzzedBy"] = None
@@ -274,6 +275,7 @@ class Handler(SimpleHTTPRequestHandler):
                 room["answerDeadline"] = None
                 room["answerSeconds"] = None
                 room["lastResult"] = {"qIndex": q_index, "phase": phase, "team": answering_team, "playerId": player_id, "playerName": player_name, "submitted": submitted, "submittedDisplay": submitted_display, "correct": correct}
+                room.setdefault("log", []).append(room["lastResult"])
                 if correct:
                     room["teams"][answering_team]["score"] += 10 if phase == "bonus" else 4
                 if phase == "bonus":
@@ -345,6 +347,50 @@ class Handler(SimpleHTTPRequestHandler):
                     room["answerSeconds"] = None
                 bump_revision(room)
                 return self.send_json({"ok": True, "room": room})
+        if action in ("finish", "summary-override", "summary-score", "new-game"):
+            with ROOM_LOCK:
+                room = ROOMS.get(code)
+                if not room:
+                    return self.send_json({"error": "Room not found"}, 404)
+                if payload.get("userId") not in (room.get("hostId"), room.get("moderatorId")):
+                    return self.send_json({"error": "Only the host or moderator can do that"}, 403)
+                needed = "game" if action == "finish" else "summary"
+                if room.get("stage") != needed:
+                    return self.send_json({"error": "The game has moved on", "room": room}, 409)
+                if action == "finish":
+                    room.update(stage="summary", reading=False, buzzDeadline=None, answerDeadline=None, answerSeconds=None, buzzedTeam=None, buzzedBy=None, buzzedPlayer=None)
+                elif action == "summary-score":
+                    team, points = payload.get("team"), payload.get("points")
+                    if team not in (0, 1) or not isinstance(points, int):
+                        return self.send_json({"error": "Invalid score"}, 400)
+                    room["teams"][team]["score"] = max(0, room["teams"][team]["score"] + points)
+                elif action == "summary-override":
+                    log, index = room.get("log", []), payload.get("index")
+                    if not isinstance(index, int) or not 0 <= index < len(log):
+                        return self.send_json({"error": "Ruling not found"}, 400)
+                    entry, desired = log[index], bool(payload.get("correct"))
+                    if desired != entry["correct"]:
+                        if desired and any(e["correct"] and e["qIndex"] == entry["qIndex"] and e["phase"] == entry["phase"] for e in log):
+                            return self.send_json({"error": "That question already has a correct answer. Mark it incorrect first."}, 409)
+                        points = 10 if entry["phase"] == "bonus" else 4
+                        team = entry["team"]
+                        room["teams"][team]["score"] = max(0, room["teams"][team]["score"] + (points if desired else -points))
+                        entry["correct"] = desired
+                        entry["overridden"] = True
+                else:
+                    order = payload.get("questionOrder")
+                    names = payload.get("teamNames")
+                    if not isinstance(order, list) or not order or not isinstance(names, list) or len(names) != 2:
+                        return self.send_json({"error": "Invalid settings"}, 400)
+                    for index, team in enumerate(room["teams"]):
+                        team["score"] = 0
+                        team["name"] = str(names[index])[:24] or team["name"]
+                    room.update(stage="lobby", name=str(payload.get("name") or room.get("name"))[:36], questionOrder=order, gameLength=len(order),
+                                qIndex=0, questionPhase="tossup", bonusQuestionIndex=None, bonusTeam=None, bonusComplete=False,
+                                lockedTeams=[], lastResult=None, log=[], revealedWords=0, readComplete=False, buzzLocked=False,
+                                shownAnswer=False, answerVisible=False, questionNonce=room.get("questionNonce", 0) + 1)
+                bump_revision(room)
+                return self.send_json({"ok": True, "room": room})
         room = payload
         if not isinstance(room, dict) or room.get("code") != code:
             return self.send_json({"error": "Invalid room"}, 400)
@@ -356,7 +402,11 @@ class Handler(SimpleHTTPRequestHandler):
                 ANSWER_KEYS[code] = incoming_keys
             if incoming_bonus_keys is not None and (previous is None or room.get("stage") == "lobby"):
                 BONUS_KEYS[code] = incoming_bonus_keys
+            if previous and previous.get("stage") == "summary":
+                # Late snapshots from the finished game must not reopen it.
+                return self.send_json({"ok": True, "stale": True})
             if previous:
+                room["log"] = [] if previous.get("stage") == "lobby" else previous.get("log", [])
                 if previous.get("stage") == "game" and room.get("stage") == "game" and room.get("qIndex", 0) < previous.get("qIndex", 0):
                     return self.send_json({"ok": True, "stale": True})
                 # Roster and scores are changed only by their atomic API actions. Never let a stale
