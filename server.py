@@ -381,6 +381,19 @@ class Handler(SimpleHTTPRequestHandler):
                 room["teams"].pop(team)
                 bump_revision(room)
                 return self.send_json({"ok": True, "room": room})
+        if action == "set-speed":
+            with ROOM_LOCK:
+                room = ROOMS.get(code)
+                if not room:
+                    return self.send_json({"error": "Room not found"}, 404)
+                if payload.get("hostId") != room.get("hostId"):
+                    return self.send_json({"error": "Only the host can change the reading speed"}, 403)
+                wpm = payload.get("wpm")
+                if not isinstance(wpm, int) or not 90 <= wpm <= 300:
+                    return self.send_json({"error": "Speed must be 90 to 300 words per minute"}, 400)
+                room["readWpm"] = wpm
+                bump_revision(room)
+                return self.send_json({"ok": True, "room": room})
         if action in ("finish", "summary-override", "summary-score", "new-game"):
             with ROOM_LOCK:
                 room = ROOMS.get(code)
@@ -441,6 +454,7 @@ class Handler(SimpleHTTPRequestHandler):
                 # Late snapshots from the finished game must not reopen it.
                 return self.send_json({"ok": True, "stale": True})
             if previous:
+                room["readWpm"] = previous.get("readWpm", 150)
                 room["log"] = [] if previous.get("stage") == "lobby" else previous.get("log", [])
                 if previous.get("stage") == "game" and room.get("stage") == "game" and room.get("qIndex", 0) < previous.get("qIndex", 0):
                     return self.send_json({"ok": True, "stale": True})
