@@ -12,16 +12,21 @@ const mathSymbols = {
 // Use exact phrases for packet text that lost its notation during PDF extraction.
 const packetSpeechOverrides = new Map([
   ['tossup:packets/high-school/set-01/round10.pdf:18', [
-    {display: 'x2 – 16y2 = 64', spoken: 'x squared minus sixteen y squared equals sixty four'}
+    {display: 'x² – 16y² = 64.', spoken: 'x squared minus sixteen y squared equals sixty four'}
   ]],
   ['tossup:packets/high-school/set-01/round11.pdf:18', [
-    {display: 'x2 + y2 + 10y + 16 = 0', spoken: 'x squared plus y squared plus ten y plus sixteen equals zero'}
+    {display: 'x² + y² + 10y + 16 = 0.', spoken: 'x squared plus y squared plus ten y plus sixteen equals zero'}
   ]]
 ]);
 
 function speakMathExpression(expression) {
   // Normalize styled math letters after preserving the distinctions in superscripts.
   const source = expression
+    .replace(/³√/g, '∛')
+    .replace(/([⁴⁵⁶⁷⁸⁹])√/g, (_, n) => ` ${{'⁴': 'fourth', '⁵': 'fifth', '⁶': 'sixth', '⁷': 'seventh', '⁸': 'eighth', '⁹': 'ninth'}[n]} root of `)
+    // An ion charge such as SO₄²⁻ or H⁺ is not a power.
+    .replace(/([⁰¹²³⁴⁵⁶⁷⁸⁹]*)([⁺⁻])(?![⁰¹²³⁴⁵⁶⁷⁸⁹ⁿⁱ])/gu, (_, digits, sign) =>
+      ` ${[...digits].map(char => superscriptDigits.indexOf(char)).join('')} ${sign === '⁺' ? 'plus' : 'minus'} `)
     .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱ]+/gu, superscript => {
       const power = [...superscript].map(char => {
         const digit = superscriptDigits.indexOf(char);
@@ -31,7 +36,7 @@ function speakMathExpression(expression) {
     })
     .replace(/º/g, '°')
     .normalize('NFKC');
-  const parts = source.match(/\d+(?:\.\d+)?|\p{L}|[^\s]/gu) || [];
+  const parts = source.match(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|of|\p{L}{3,}|\p{L}|[^\s]/gu) || [];
   let index = 0;
 
   function readParts(stopAtClose = false) {
@@ -73,6 +78,7 @@ function speakMathExpression(expression) {
 }
 
 function mathSpeechToken(token, isMath) {
+  if (!isMath && (token === '–' || token === '-')) return token;
   if (Object.hasOwn(mathSymbols, token) && !['(', ')'].includes(token)) return mathSymbols[token];
   // Full words, units, and arbitrary letter-digit strings can go to the voice as written.
   const explicitNotation = /[²³⁰¹⁴⁵⁶⁷⁸⁹⁻⁺ⁿⁱ^√∛π∞×÷≤≥≠±°º=<>]/u;
@@ -135,6 +141,13 @@ function questionSpeech(question, start = 0) {
       } else if (/[\^√∛]$/.test(expression) && /^\d+(?:\.\d+)?[,.?!;:]*$/.test(tokens[end] || '')) {
         end++;
       }
+      // Read a bracketed calculation as one expression, not as broken halves.
+      const depthOf = value => [...value].reduce((count, char) => count + (char === '(' ? 1 : char === ')' ? -1 : 0), 0);
+      if (end === i + 1 && depthOf(expression) > 0) {
+        let last = end;
+        while (last < tokens.length && last < i + 12 && depthOf(expression) > 0) expression += ` ${tokens[last++]}`;
+        if (depthOf(expression) === 0 && /[=+−×÷^√∛²³⁰¹⁴⁵⁶⁷⁸⁹\/]/.test(expression) && !/\p{L}{4,}/u.test(expression)) end = last;
+      }
       const chunk = tokens.slice(i, end);
       const spoken = chunk.length > 1
         ? speakMathExpression(chunk.join(' ').replace(/\^\s+/g, '^'))
@@ -146,7 +159,8 @@ function questionSpeech(question, start = 0) {
 
   addText(question.q);
   (question.choices || []).forEach((choice, i) => {
-    addSegment('WXYZ'[i], 1);
+    if (text && !/[.?!;:,]$/.test(text)) text += '.'; // pause between choices
+    addSegment(`${'WXYZ'[i]},`, 1);
     addText(choice);
   });
   return {text, segments, total: displayIndex};
