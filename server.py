@@ -157,6 +157,38 @@ class Handler(SimpleHTTPRequestHandler):
                     room["reading"] = False
                 bump_revision(room)
                 return self.send_json({"ok": True, "room": room})
+        if action in ("set-lock", "kick", "unkick"):
+            with ROOM_LOCK:
+                room = ROOMS.get(code)
+                if not room:
+                    return self.send_json({"error": "Room not found"}, 404)
+                if payload.get("hostId") != room.get("hostId"):
+                    return self.send_json({"error": "Only the host can do that"}, 403)
+                player_id = str(payload.get("playerId", ""))
+                kicked = room.setdefault("kicked", [])
+                if action == "set-lock":
+                    room["locked"] = bool(payload.get("locked"))
+                elif not player_id or player_id == room.get("hostId"):
+                    return self.send_json({"error": "Choose another player"}, 400)
+                elif action == "unkick":
+                    if player_id in kicked:
+                        kicked.remove(player_id)
+                        room.get("kickedNames", {}).pop(player_id, None)
+                else:
+                    for team in room["teams"]:
+                        for player in team["players"]:
+                            if player.get("id") == player_id:
+                                room.setdefault("kickedNames", {})[player_id] = player.get("name", "Player")
+                        team["players"] = [p for p in team["players"] if p.get("id") != player_id]
+                    if player_id not in kicked:
+                        kicked.append(player_id)
+                    if room.get("moderatorId") == player_id:
+                        room["moderatorId"] = room.get("hostId")
+                    # Give up the floor if they were in the middle of answering.
+                    if room.get("buzzedBy") == player_id and room.get("answerDeadline") is not None:
+                        room.update(buzzedTeam=None, buzzedBy=None, buzzedPlayer=None, answerDeadline=None, answerSeconds=None)
+                bump_revision(room)
+                return self.send_json({"ok": True, "room": room})
         if action == "join":
             with ROOM_LOCK:
                 room = ROOMS.get(code)
@@ -171,7 +203,11 @@ class Handler(SimpleHTTPRequestHandler):
                 name = str(payload.get("name", "Player"))[:20] or "Player"
                 if not valid_team(room, team) or not player_id:
                     return self.send_json({"error": "Choose a valid team"}, 400)
+                if player_id in room.get("kicked", []):
+                    return self.send_json({"error": "The host removed you from this room"}, 403)
                 current = next((i for i, t in enumerate(room["teams"]) if any(p.get("id") == player_id for p in t["players"])), None)
+                if current is None and room.get("locked") and player_id != room.get("hostId"):
+                    return self.send_json({"error": "This room is locked"}, 403)
                 if current is not None and current != team and room.get("stage") != "lobby":
                     return self.send_json({"error": "You can only switch teams in the lobby"}, 409)
                 for current_team in room["teams"]:
@@ -193,7 +229,7 @@ class Handler(SimpleHTTPRequestHandler):
                 player_team = next((i for i, t in enumerate(room["teams"]) if any(p.get("id") == player_id for p in t["players"])), None)
                 if player_team is not None:
                     team = player_team
-                elif valid_team(room, team) and player_id:
+                elif valid_team(room, team) and player_id and not room.get("locked") and player_id not in room.get("kicked", []):
                     # A valid joined client may reconnect after a roster update; restore its room entry.
                     room["teams"][team]["players"].append({"id": player_id, "name": str(payload.get("playerName", "Player"))[:20]})
                     player_team = team
@@ -455,6 +491,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json({"ok": True, "stale": True})
             if previous:
                 room["readWpm"] = previous.get("readWpm", 150)
+                for field, empty in (("locked", False), ("kicked", []), ("kickedNames", {})):
+                    room[field] = previous.get(field, empty)
+                if room.get("moderatorId") in room["kicked"]:
+                    room["moderatorId"] = room.get("hostId")
                 room["log"] = [] if previous.get("stage") == "lobby" else previous.get("log", [])
                 if previous.get("stage") == "game" and room.get("stage") == "game" and room.get("qIndex", 0) < previous.get("qIndex", 0):
                     return self.send_json({"ok": True, "stale": True})

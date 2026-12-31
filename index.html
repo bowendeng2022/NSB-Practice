@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261229-8" />
+  <link rel="stylesheet" href="styles.css?v=20261231-1" />
 </head>
 <body>
   <div class="app-shell">
@@ -28,6 +28,7 @@
       </section>
       <section id="roomView" class="view hidden"></section>
       <div id="speedControl" class="speed-control hidden"><span>READING SPEED</span><button class="outline-btn" id="speedDown" aria-label="Read slower">−</button><output id="speedValue">150 WPM</output><button class="outline-btn" id="speedUp" aria-label="Read faster">+</button></div>
+      <div id="hostControl" class="host-control hidden"><button class="outline-btn" id="lockRoom">Lock room</button><button class="outline-btn" id="managePlayers">Manage players</button></div>
       <section id="libraryView" class="view hidden"><div class="library-head"><div class="eyebrow"><span class="eyebrow-line"></span> THE QUESTION BANK</div><h1>Pick your <em>discipline.</em></h1><p class="hero-copy">Practice across the core Science Bowl categories.</p></div><div class="subject-grid" id="subjectGrid"></div><div class="library-source">Starter questions are from the <a href="https://science.osti.gov/wdts/nsb/Regional-Competitions/Resources/HS-Sample-Questions" target="_blank" rel="noreferrer">DOE High School released sample question packets</a>. DOE notes that answers to some questions can change as science advances.</div></section>
     </main>
   </div>
@@ -36,6 +37,6 @@
   <script src="question-bank.js?v=20261230-2"></script>
   <script src="bonus-bank.js?v=20261230-2"></script>
   <script src="math-reader.js?v=20261229-7"></script>
-  <script src="app.js?v=20261229-8"></script>
+  <script src="app.js?v=20261231-1"></script>
 </body>
 </html>
