@@ -1,6 +1,6 @@
 # Signal — Science Bowl Practice
 
-A small Science Bowl practice site with joinable LAN rooms, team lobbies, a first-buzz lockout, moderator-paced word-by-word question reading, answer reveal, and scoring. Repeats of questions are removed. DOE notes that some answers may change over time.
+A small Science Bowl practice site with joinable LAN rooms, team lobbies, a first-buzz lockout, moderator-paced word-by-word question reading, answer reveal, and scoring. Repeats of questions are removed. DOE notes that some answers may change over time. Access at [signal-science-bowl.onrender.com](signal-science-bowl.onrender.com).
 
 ## Answering and scoring
 
