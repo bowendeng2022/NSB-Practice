@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 import json
 import unicodedata
+import re
 import os
 import socket
 import time
@@ -20,6 +21,50 @@ def bump_revision(room):
     room["revision"] = int(room.get("revision", 0)) + 1
 
 MAX_TEAMS = 8
+
+NOTE_START = re.compile(r"[\(\[]\s*(?:(?:ALSO\s+)?(?:DO NOT\s+)?ACCEPT|NOTE|in any order)|\b(?:ALSO|DO NOT) ACCEPT|\bACCEPT:", re.I)
+
+def accepted_answers(answer):
+    """The main answer plus every alternative listed in an ACCEPT note."""
+    answer = str(answer)
+    # Drop each note, but keep any later parts of a multi-part answer.
+    main = answer
+    while (start := NOTE_START.search(main)):
+        end, depth = start.start(), 0
+        if main[end] in "([":
+            while end < len(main):
+                depth += (main[end] in "([") - (main[end] in ")]")
+                end += 1
+                if depth == 0:
+                    break
+        else:
+            end = len(main)
+        main = main[:start.start()] + main[end:]
+    accepted = [answer, main]
+    # For a multi-part answer, one part on its own must not count.
+    parts = re.compile(r";|\sAND\s|=.*=")
+    multipart = bool(parts.search(main))
+    for match in re.finditer(r"(?<!DO NOT )\bACCEPT(?: ALL)?:", answer):
+        depth, end = 0, match.end()
+        while end < len(answer):
+            if answer[end] in "([":
+                depth += 1
+            elif answer[end] in ")]":
+                if depth == 0:
+                    break
+                depth -= 1
+            end += 1
+        # A note in the middle of the answer covers only one part of it.
+        tail = answer[end + 1:]
+        while (note := re.match(r"\s*[\(\[][^()\[\]]*(?:\([^()]*\)[^()\[\]]*)*[\)\]]", tail)):
+            tail = tail[note.end():]
+        if tail.strip():
+            continue
+        text = answer[match.end():end]
+        split = r"\s+or\s+" if "=" in text else r"\s+or\s+|;"
+        options = [text] + re.split(split, text, flags=re.I)
+        accepted += [value for value in options if not multipart or parts.search(value)]
+    return accepted
 
 def valid_team(room, team):
     return isinstance(team, int) and 0 <= team < len(room.get("teams", []))
@@ -314,7 +359,7 @@ class Handler(SimpleHTTPRequestHandler):
                     submitted = payload.get("answer", "")
                     submitted_display = str(submitted)[:120]
                     normalize = lambda value: "".join(ch.lower() for ch in unicodedata.normalize("NFKD", str(value)) if ch.isalnum())
-                    correct = bool(normalize(submitted)) and normalize(submitted) == normalize(key.get("answer", ""))
+                    correct = bool(normalize(submitted)) and normalize(submitted) in {normalize(value) for value in accepted_answers(key.get("answer", ""))}
                 room["reading"] = False
                 room["answerDeadline"] = None
                 room["answerSeconds"] = None
